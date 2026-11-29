@@ -84,13 +84,17 @@ Channel numbers and `tvg-id`s already match, so no manual mapping is needed.
 | `EPG_CONFIG` | epg | channel map, default `/data/channels.json` |
 | `EPG_OUT` | epg | output guide, default `/data/guide.xml` |
 | `EPG_INTERVAL` | epg | refresh seconds, default `21600` (6h) |
+| `EPG_RETRY` | epg | seconds before retrying a failed fetch, default `1800` (30 min) |
 | `DEBUG` | bridge | `1` logs tune timings |
 
 ### channels.json
 
 ```json
 {
-  "source": "https://epgshare01.online/epgshare01/epg_ripper_US_LOCALS1.xml.gz",
+  "sources": [
+    "https://epgshare01.online/epgshare01/epg_ripper_US_LOCALS1.xml.gz",
+    "https://vcicio.github.io/US-EPG/states/MN.xml.gz"
+  ],
   "channels": {
     "WCCO-DT.us_locals1": {"id": "WCCO", "name": "4.1 WCCO"}
   }
@@ -102,6 +106,18 @@ Channel numbers and `tvg-id`s already match, so no manual mapping is needed.
 so either the number (`"4.1"`) or the station call sign (`"WCCO"`) maps. This
 deployment uses call signs because Dispatcharr's EPG channel mapping is built
 on them; `name` becomes the first display-name and always matches.
+
+`sources` is tried in order and the results are merged; the first feed that has
+listings for every mapped channel ends the round, so a fallback only costs a
+request when the primary is incomplete. That matters because a public feed
+occasionally republishes mid-write: the `.gz` passes `gzip -t`, but the XML
+inside stops mid-element, whole channel ranges go missing, and the guide
+silently expires while every download still looks successful. A truncated feed
+contributes whatever it parsed before the break, `guide.xml` is replaced only
+when every mapped channel has at least one programme (so a bad download keeps
+the last good guide), and failures retry after `EPG_RETRY` instead of waiting
+the full `EPG_INTERVAL`. A single `"source"` string from older configs still
+works.
 
 Finding the source ids: download the feed once and grep for your call sign —
 
